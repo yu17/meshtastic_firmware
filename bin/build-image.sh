@@ -77,7 +77,7 @@ jq --arg name "$OTA_NAME" --arg md5 "$(md5sum "$OUT/$OTA_NAME" | cut -d' ' -f1)"
 
 echo "== merged image (OTA loader at $OTA_OFFSET, filesystem at $LFS_OFFSET)"
 python -m esptool --chip "$MCU" merge-bin -o "$OUT/$BASE.full.bin" \
-    --flash-mode dio --flash-freq 80m --flash-size 8MB \
+    --flash-mode dio --flash-freq 80m --flash-size keep \
     0x0 "$OUT/$BASE.factory.bin" \
     "$OTA_OFFSET" "$OUT/$OTA_NAME" \
     "$LFS_OFFSET" "$OUT/$LFS"
