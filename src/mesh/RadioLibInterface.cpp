@@ -528,6 +528,23 @@ void RadioLibInterface::completeSending()
     }
 }
 
+#ifdef IDLE_SHUTDOWN
+// A packet that is neither from one of our favourites nor transmitted to us by one: someone else is in range
+static bool heardStranger(const meshtastic_MeshPacket *p)
+{
+    if (nodeDB->isFavorite(p->from))
+        return false;
+    if (p->relay_node != NO_RELAY_NODE && p->relay_node != nodeDB->getLastByteOfNodeNum(p->from)) {
+        for (size_t i = 0; i < nodeDB->getNumMeshNodes(); i++) {
+            const meshtastic_NodeInfoLite *n = nodeDB->getMeshNodeByIndex(i);
+            if (n->is_favorite && nodeDB->getLastByteOfNodeNum(n->num) == p->relay_node)
+                return false;
+        }
+    }
+    return true;
+}
+#endif
+
 void RadioLibInterface::handleReceiveInterrupt()
 {
     // when this is called, we should be in receive mode - if we are not, just jump out instead of bombing. Possible Race
@@ -613,6 +630,10 @@ void RadioLibInterface::handleReceiveInterrupt()
             mp->encrypted.size = payloadLen;
 
             printPacket("Lora RX", mp);
+#ifdef IDLE_SHUTDOWN
+            if (heardStranger(mp))
+                timeLastPowered = millis();
+#endif
 
 #ifdef LED_LORA
             loraRxPacketObservable.notifyObservers(mp->from);

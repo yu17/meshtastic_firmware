@@ -1,5 +1,6 @@
 #include "InputBroker.h"
 #include "PowerFSM.h" // needed for event trigger
+#include "main.h"
 #include "configuration.h"
 #include "graphics/Screen.h"
 #include "input/HapticFeedback.h"
@@ -108,6 +109,9 @@ int InputBroker::handleInputEvent(const InputEvent *event)
     }
 #endif
     powerFSM.trigger(EVENT_INPUT);
+#ifdef IDLE_SHUTDOWN
+    timeLastPowered = millis();
+#endif
 
     if (event && event->inputEvent != INPUT_BROKER_NONE && externalNotificationModule &&
         moduleConfig.external_notification.enabled && externalNotificationModule->nagging()) {

@@ -144,3 +144,7 @@ class Power : public concurrency::OSThread
 void battery_adcEnable();
 
 extern Power *power;
+
+#ifdef EXT_PWR_ADC_CHANNEL
+uint16_t readExtPowerMv();
+#endif

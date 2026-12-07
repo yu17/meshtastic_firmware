@@ -17,6 +17,7 @@
 #include "esp_mac.h"
 #include "freertosinc.h"
 #include "meshUtils.h"
+#include "power.h"
 #include "sleep.h"
 #include "soc/rtc.h"
 #include "target_specific.h"
@@ -211,7 +212,7 @@ void cpuDeepSleep(uint32_t msecToWake)
     */
 #if SOC_RTCIO_HOLD_SUPPORTED
     static const uint8_t rtcGpios[] = {
-#ifndef HELTEC_VISION_MASTER_E213
+#if !defined(HELTEC_VISION_MASTER_E213) && !defined(EXT_PWR_WAKE_PIN)
         // For this variant, >20mA leaks through the display if pin 2 held
         // Todo: check if it's safe to remove this pin for all variants
         2,
@@ -256,6 +257,13 @@ void cpuDeepSleep(uint32_t msecToWake)
 #endif
 
 #endif // #end ESP32S3_WAKE_TYPE
+#endif
+#ifdef EXT_PWR_WAKE_PIN
+    // Level triggered, so only armed while the supply is absent. After repeated false wakes, poll by timer for a while.
+    if (extFalseWakes >= EXT_PWR_WAKE_MAX_FALSE)
+        msecToWake = EXT_PWR_WAKE_RETRY_SECS * 1000;
+    else if (readExtPowerMv() < EXT_PWR_ADC_THRESHOLD_MV)
+        esp_sleep_enable_ext0_wakeup((gpio_num_t)EXT_PWR_WAKE_PIN, 1);
 #endif
     variant_shutdown();
 

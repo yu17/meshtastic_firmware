@@ -58,6 +58,13 @@
 #define EXT_PWR_ADC_CHANNEL ADC1_GPIO2_CHANNEL
 #define EXT_PWR_ADC_MULTIPLIER 1.691  // (47k + 68k) / 68k
 #define EXT_PWR_ADC_THRESHOLD_MV 3500 // supply above this counts as external power
+#define EXT_PWR_WAKE_PIN 2            // same pin as a digital deep-sleep wake source (high = supply is back)
+#define EXT_PWR_WAKE_MAX_FALSE 3      // after this many false pin wakes in a row, poll by timer instead
+#define EXT_PWR_WAKE_RETRY_SECS 600
+
+// power.on_battery_shutdown_after_secs counts from the last activity instead of from the loss of power:
+// a button press, a client talking to us, or a packet that is neither from nor relayed by a favourite node.
+#define IDLE_SHUTDOWN 1
 
 // The MG-902 also contains a QMC5883L compass, wired to GPIO 33 (SDA) / 34 (SCL). It is
 // not used: on this module it cannot measure a steady field (tested 2026-11-19), so this

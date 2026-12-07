@@ -144,6 +144,9 @@ static void lsIdle()
 #endif
                 if (pressed) { // If we woke because of press, instead generate a PRESS event.
                     powerFSM.trigger(EVENT_PRESS);
+#ifdef IDLE_SHUTDOWN
+                    timeLastPowered = millis();
+#endif
                 } else {
                     // Otherwise let the NB state handle the IRQ (and that state will handle stuff like IRQs etc)
                     // we lie and say "wake timer" because the interrupt will be handled by the regular IRQ code

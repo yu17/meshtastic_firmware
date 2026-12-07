@@ -79,12 +79,19 @@ static const adc_atten_t atten = ADC_ATTENUATION;
 #endif
 
 #ifdef EXT_PWR_ADC_CHANNEL
-static esp_adc_cal_characteristics_t extPwrCharacs;
 static uint16_t extPwrMv = 0, extPwrMinMv = UINT16_MAX, extPwrMaxMv = 0;
 
-// External supply voltage in mV, sensed through a resistor divider on an ADC1 pin
-static uint16_t readExtPowerMv()
+// External supply voltage in mV, sensed through a resistor divider on an ADC1 pin. Usable before Power::setup().
+uint16_t readExtPowerMv()
 {
+    static esp_adc_cal_characteristics_t extPwrCharacs;
+    static bool ready = false;
+    if (!ready) {
+        adc1_config_width(ADC_WIDTH_BIT_12);
+        adc1_config_channel_atten(EXT_PWR_ADC_CHANNEL, ADC_ATTEN_DB_12);
+        esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_12, ADC_WIDTH_BIT_12, DEFAULT_VREF, &extPwrCharacs);
+        ready = true;
+    }
     uint32_t raw = 0;
     for (int i = 0; i < 8; i++)
         raw += adc1_get_raw(EXT_PWR_ADC_CHANNEL);
@@ -703,10 +710,6 @@ bool Power::analogInit()
     else {
         LOG_INFO("ADC config based on default reference voltage");
     }
-#ifdef EXT_PWR_ADC_CHANNEL
-    adc1_config_channel_atten(EXT_PWR_ADC_CHANNEL, ADC_ATTEN_DB_12);
-    esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_12, width, DEFAULT_VREF, &extPwrCharacs);
-#endif
 #endif // ARCH_ESP32
 
     // NRF52 ADC init moved to powerHAL_init in nrf52 platform
@@ -929,7 +932,8 @@ void Power::readPowerStatus()
         LOG_DEBUG("Battery: usbPower=%d, isCharging=%d, batMv=%d, batPct=%d", powerStatus2.getHasUSB(),
                   powerStatus2.getIsCharging(), powerStatus2.getBatteryVoltageMv(), powerStatus2.getBatteryChargePercent());
 #ifdef EXT_PWR_ADC_CHANNEL
-        LOG_DEBUG("External supply: %u mV (min %u, max %u since boot)", extPwrMv, extPwrMinMv, extPwrMaxMv);
+        LOG_DEBUG("External supply: %u mV (min %u, max %u since boot), wake cause %d, false pin wakes %u, timer retries %u",
+                  extPwrMv, extPwrMinMv, extPwrMaxMv, esp_sleep_get_wakeup_cause(), extFalseWakesTotal, extRetryWakes);
 #endif
         lastLogTime = millis();
     }

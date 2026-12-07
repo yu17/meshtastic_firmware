@@ -66,6 +66,11 @@ Observable<esp_sleep_wakeup_cause_t> notifyLightSleepEnd;
 
 // deep sleep support
 RTC_DATA_ATTR int bootCount = 0;
+#ifdef EXT_PWR_WAKE_PIN
+#include "power.h"
+RTC_DATA_ATTR uint8_t extFalseWakes = 0;
+RTC_DATA_ATTR uint16_t extFalseWakesTotal = 0, extRetryWakes = 0;
+#endif
 
 // -----------------------------------------------------------------------------
 // Application
@@ -156,6 +161,24 @@ void initDeepSleep()
         reason = "intWatchdog";
 
     LOG_INFO("Booted, wake cause %d (boot count %d), reset_reason=%s", wakeCause, bootCount, reason);
+#endif
+
+#ifdef EXT_PWR_WAKE_PIN
+    // The supply pin floats in the undefined logic band on battery, so confirm the wake with the ADC
+    bool retry = wakeCause == ESP_SLEEP_WAKEUP_TIMER && extFalseWakes >= EXT_PWR_WAKE_MAX_FALSE;
+    if ((wakeCause == ESP_SLEEP_WAKEUP_EXT0 || retry) && readExtPowerMv() < EXT_PWR_ADC_THRESHOLD_MV) {
+        if (retry) {
+            extFalseWakes = 0;
+            extRetryWakes++;
+        } else {
+            extFalseWakes++;
+            extFalseWakesTotal++;
+        }
+        LOG_WARN("No supply on wake (false pin wakes %u, timer retries %u), sleep again", extFalseWakesTotal, extRetryWakes);
+        console->flush();
+        cpuDeepSleep(portMAX_DELAY);
+    }
+    extFalseWakes = 0;
 #endif
 
 #if SOC_RTCIO_HOLD_SUPPORTED
