@@ -54,6 +54,11 @@
 #define PIN_GPS_EN 36 // Vext
 #define GPS_EN_ACTIVE 0
 
+// External supply sense: 5V pin -> 47k -> GPIO 2 -> 68k -> GND. On battery the 5V pin floats at 1.3-2.4 V.
+#define EXT_PWR_ADC_CHANNEL ADC1_GPIO2_CHANNEL
+#define EXT_PWR_ADC_MULTIPLIER 1.691  // (47k + 68k) / 68k
+#define EXT_PWR_ADC_THRESHOLD_MV 3500 // supply above this counts as external power
+
 // The MG-902 also contains a QMC5883L compass, wired to GPIO 33 (SDA) / 34 (SCL). It is
 // not used: on this module it cannot measure a steady field (tested 2026-11-19), so this
 // build has no compass driver and the secondary I2C bus keeps its stock pins.

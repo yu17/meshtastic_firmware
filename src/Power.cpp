@@ -77,6 +77,23 @@ static const adc_atten_t atten = ADC_ATTEN_DB_12;
 #else
 static const adc_atten_t atten = ADC_ATTENUATION;
 #endif
+
+#ifdef EXT_PWR_ADC_CHANNEL
+static esp_adc_cal_characteristics_t extPwrCharacs;
+static uint16_t extPwrMv = 0, extPwrMinMv = UINT16_MAX, extPwrMaxMv = 0;
+
+// External supply voltage in mV, sensed through a resistor divider on an ADC1 pin
+static uint16_t readExtPowerMv()
+{
+    uint32_t raw = 0;
+    for (int i = 0; i < 8; i++)
+        raw += adc1_get_raw(EXT_PWR_ADC_CHANNEL);
+    extPwrMv = esp_adc_cal_raw_to_voltage(raw / 8, &extPwrCharacs) * EXT_PWR_ADC_MULTIPLIER;
+    extPwrMinMv = min(extPwrMinMv, extPwrMv);
+    extPwrMaxMv = max(extPwrMaxMv, extPwrMv);
+    return extPwrMv;
+}
+#endif
 #endif // BATTERY_PIN && ARCH_ESP32
 
 #ifdef EXT_CHRG_DETECT
@@ -458,7 +475,9 @@ class AnalogBatteryLevel : public HasBatteryLevel
         if (sgm41562 && sgm41562->refresh())
             return sgm41562->isInputPowerGood();
 #endif
-#ifdef EXT_PWR_DETECT
+#if defined(EXT_PWR_ADC_CHANNEL)
+        return readExtPowerMv() >= EXT_PWR_ADC_THRESHOLD_MV;
+#elif defined(EXT_PWR_DETECT)
 #if defined(HELTEC_CAPSULE_SENSOR_V3) || defined(HELTEC_SENSOR_HUB)
         // if external powered that pin will be pulled down
         if (digitalRead(EXT_PWR_DETECT) == LOW) {
@@ -684,6 +703,10 @@ bool Power::analogInit()
     else {
         LOG_INFO("ADC config based on default reference voltage");
     }
+#ifdef EXT_PWR_ADC_CHANNEL
+    adc1_config_channel_atten(EXT_PWR_ADC_CHANNEL, ADC_ATTEN_DB_12);
+    esp_adc_cal_characterize(ADC_UNIT_1, ADC_ATTEN_DB_12, width, DEFAULT_VREF, &extPwrCharacs);
+#endif
 #endif // ARCH_ESP32
 
     // NRF52 ADC init moved to powerHAL_init in nrf52 platform
@@ -905,6 +928,9 @@ void Power::readPowerStatus()
     if (hasBattery == OptTrue && !Throttle::isWithinTimespanMs(lastLogTime, 50 * 1000)) {
         LOG_DEBUG("Battery: usbPower=%d, isCharging=%d, batMv=%d, batPct=%d", powerStatus2.getHasUSB(),
                   powerStatus2.getIsCharging(), powerStatus2.getBatteryVoltageMv(), powerStatus2.getBatteryChargePercent());
+#ifdef EXT_PWR_ADC_CHANNEL
+        LOG_DEBUG("External supply: %u mV (min %u, max %u since boot)", extPwrMv, extPwrMinMv, extPwrMaxMv);
+#endif
         lastLogTime = millis();
     }
     newStatus.notifyObservers(&powerStatus2);

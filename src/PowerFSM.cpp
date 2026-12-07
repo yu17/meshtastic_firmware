@@ -98,6 +98,14 @@ static void lsIdle()
 
 #ifdef ARCH_ESP32
 
+#ifdef EXT_PWR_ADC_CHANNEL
+    // Nothing to save on external power: go back to DARK (awake, Bluetooth on) instead of sleeping
+    if (powerStatus && powerStatus->getHasUSB()) {
+        powerFSM.trigger(EVENT_WAKE_TIMER);
+        return;
+    }
+#endif
+
     // Do we have more sleeping to do?
     if (secsSlept < config.power.ls_secs) {
         // If some other service would stall sleep, don't let sleep happen yet
