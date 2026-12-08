@@ -79,8 +79,6 @@ static const adc_atten_t atten = ADC_ATTENUATION;
 #endif
 
 #ifdef EXT_PWR_ADC_CHANNEL
-static uint16_t extPwrMv = 0, extPwrMinMv = UINT16_MAX, extPwrMaxMv = 0;
-
 // External supply voltage in mV, sensed through a resistor divider on an ADC1 pin. Usable before Power::setup().
 uint16_t readExtPowerMv()
 {
@@ -95,10 +93,7 @@ uint16_t readExtPowerMv()
     uint32_t raw = 0;
     for (int i = 0; i < 8; i++)
         raw += adc1_get_raw(EXT_PWR_ADC_CHANNEL);
-    extPwrMv = esp_adc_cal_raw_to_voltage(raw / 8, &extPwrCharacs) * EXT_PWR_ADC_MULTIPLIER;
-    extPwrMinMv = min(extPwrMinMv, extPwrMv);
-    extPwrMaxMv = max(extPwrMaxMv, extPwrMv);
-    return extPwrMv;
+    return esp_adc_cal_raw_to_voltage(raw / 8, &extPwrCharacs) * EXT_PWR_ADC_MULTIPLIER;
 }
 #endif
 #endif // BATTERY_PIN && ARCH_ESP32
@@ -931,13 +926,6 @@ void Power::readPowerStatus()
     if (hasBattery == OptTrue && !Throttle::isWithinTimespanMs(lastLogTime, 50 * 1000)) {
         LOG_DEBUG("Battery: usbPower=%d, isCharging=%d, batMv=%d, batPct=%d", powerStatus2.getHasUSB(),
                   powerStatus2.getIsCharging(), powerStatus2.getBatteryVoltageMv(), powerStatus2.getBatteryChargePercent());
-#ifdef EXT_PWR_ADC_CHANNEL
-        LOG_DEBUG("External supply: %u mV (min %u, max %u since boot), wake cause %d, false pin wakes %u, timer retries %u",
-                  extPwrMv, extPwrMinMv, extPwrMaxMv, wakeCause, extFalseWakesTotal, extRetryWakes);
-#endif
-#ifdef RESET_DIAG
-        logResetDiag();
-#endif
         lastLogTime = millis();
     }
     newStatus.notifyObservers(&powerStatus2);

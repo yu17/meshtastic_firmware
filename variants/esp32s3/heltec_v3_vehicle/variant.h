@@ -64,13 +64,11 @@
 
 // power.on_battery_shutdown_after_secs counts from the last activity instead of from the loss of power:
 // a button press, a client talking to us, or a packet that is neither from nor relayed by a favourite node.
+// The count carries on across a reset (the node sometimes restarts out of light sleep).
 #define IDLE_SHUTDOWN 1
 
 // esp_light_sleep_start() guards itself with a 1 s RTC watchdog unless one is already running: run a longer one
-#define LIGHT_SLEEP_WDT_SECS 10
-
-// Debug aid: remember the cause of each restart across resets and log the list with the power status
-#define RESET_DIAG 1
+#define LIGHT_SLEEP_WDT_SECS 3
 
 // Awake but idle (screen timeout passed): keep the OLED on at this brightness (0-255) instead of turning it off
 #define SCREEN_DIM_BRIGHTNESS 4

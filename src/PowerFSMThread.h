@@ -5,6 +5,7 @@
 #include "configuration.h"
 #include "main.h"
 #include "power.h"
+#include "sleep.h"
 
 namespace concurrency
 {
@@ -28,12 +29,20 @@ class PowerFSMThread : public OSThread
 
         if (powerStatus->getHasUSB()) {
             timeLastPowered = millis();
+#ifdef IDLE_SHUTDOWN
+            idleElapsedMs(); // keeps the saved idle time current
+        } else if (config.power.on_battery_shutdown_after_secs > 0 && config.power.on_battery_shutdown_after_secs != UINT32_MAX &&
+                   idleElapsedMs() > Default::getConfiguredOrDefaultMs(config.power.on_battery_shutdown_after_secs)) {
+            powerFSM.trigger(EVENT_SHUTDOWN);
+        }
+#else
         } else if (config.power.on_battery_shutdown_after_secs > 0 && config.power.on_battery_shutdown_after_secs != UINT32_MAX &&
                    millis() > (timeLastPowered +
                                Default::getConfiguredOrDefaultMs(
                                    config.power.on_battery_shutdown_after_secs))) { // shutdown after 30 minutes unpowered
             powerFSM.trigger(EVENT_SHUTDOWN);
         }
+#endif
 
         return 100;
 #else
