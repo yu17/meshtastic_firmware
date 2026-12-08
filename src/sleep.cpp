@@ -81,10 +81,20 @@ RTC_NOINIT_ATTR static struct {
     ResetDiagEntry last[6];
 } resetDiag;
 
+static ResetDiagEntry resetDiagPrev; // phase and uptime the previous run ended with
+
 static void resetDiagMark(uint8_t phase)
 {
     resetDiag.phase = phase;
     resetDiag.aliveSecs = millis() / 1000;
+}
+
+// reason: ROM reset reason, or 100 + wake cause for a boot out of deep sleep
+static void resetDiagPush(uint8_t reason)
+{
+    memmove(&resetDiag.last[1], &resetDiag.last[0], sizeof(resetDiag.last) - sizeof(resetDiag.last[0]));
+    resetDiag.last[0] = {reason, resetDiagPrev.phase, resetDiagPrev.aliveSecs};
+    resetDiag.total++;
 }
 
 void logResetDiag()
@@ -95,7 +105,7 @@ void logResetDiag()
     for (int i = 0; i < min((int)resetDiag.total, 6) && n < (int)sizeof(buf); i++)
         n += snprintf(buf + n, sizeof(buf) - n, " %u/%u/%us", resetDiag.last[i].reason, resetDiag.last[i].phase,
                       resetDiag.last[i].aliveSecs);
-    LOG_DEBUG("Resets recorded: %u, newest first (reason/phase/uptime):%s", resetDiag.total, buf);
+    LOG_DEBUG("Boots recorded: %u, newest first (reason/phase/uptime):%s", resetDiag.total, buf);
 }
 #endif
 #ifdef EXT_PWR_WAKE_PIN
@@ -154,11 +164,10 @@ void initDeepSleep()
     if (resetDiag.magic != RESET_DIAG_MAGIC) {
         memset(&resetDiag, 0, sizeof(resetDiag));
         resetDiag.magic = RESET_DIAG_MAGIC;
-    } else if (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) { // a reset, not a wake from deep sleep
-        memmove(&resetDiag.last[1], &resetDiag.last[0], sizeof(resetDiag.last) - sizeof(resetDiag.last[0]));
-        resetDiag.last[0] = {(uint8_t)rtc_get_reset_reason(0), resetDiag.phase, resetDiag.aliveSecs};
-        resetDiag.total++;
     }
+    resetDiagPrev = {0, resetDiag.phase, resetDiag.aliveSecs};
+    if (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) // a reset, not a wake from deep sleep
+        resetDiagPush(rtc_get_reset_reason(0));
     resetDiagMark(DIAG_AWAKE);
 #endif
 
@@ -225,6 +234,12 @@ void initDeepSleep()
         cpuDeepSleep(portMAX_DELAY);
     }
     extFalseWakes = 0;
+    if (retry)
+        wakeCause = ESP_SLEEP_WAKEUP_EXT0; // found the supply on a timer check: boot as for a pin wake, with the screen
+#endif
+#ifdef RESET_DIAG
+    if (wakeCause != ESP_SLEEP_WAKEUP_UNDEFINED)
+        resetDiagPush(100 + wakeCause);
 #endif
 
 #if SOC_RTCIO_HOLD_SUPPORTED
