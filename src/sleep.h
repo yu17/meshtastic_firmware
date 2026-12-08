@@ -8,6 +8,9 @@ void doDeepSleep(uint32_t msecToWake, bool skipPreflight, bool skipSaveNodeDb), 
 
 #ifdef ARCH_ESP32
 #include "esp_sleep.h"
+#ifdef RESET_DIAG
+void logResetDiag();
+#endif
 #ifdef EXT_PWR_WAKE_PIN
 extern uint8_t extFalseWakes; // consecutive wakes by the supply pin with no supply present
 extern uint16_t extFalseWakesTotal, extRetryWakes;

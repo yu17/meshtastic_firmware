@@ -66,6 +66,9 @@
 // a button press, a client talking to us, or a packet that is neither from nor relayed by a favourite node.
 #define IDLE_SHUTDOWN 1
 
+// Debug aid: remember the cause of each restart across resets and log the list with the power status
+#define RESET_DIAG 1
+
 // Awake but idle (screen timeout passed): keep the OLED on at this brightness (0-255) instead of turning it off
 #define SCREEN_DIM_BRIGHTNESS 4
 

@@ -935,6 +935,9 @@ void Power::readPowerStatus()
         LOG_DEBUG("External supply: %u mV (min %u, max %u since boot), wake cause %d, false pin wakes %u, timer retries %u",
                   extPwrMv, extPwrMinMv, extPwrMaxMv, esp_sleep_get_wakeup_cause(), extFalseWakesTotal, extRetryWakes);
 #endif
+#ifdef RESET_DIAG
+        logResetDiag();
+#endif
         lastLogTime = millis();
     }
     newStatus.notifyObservers(&powerStatus2);

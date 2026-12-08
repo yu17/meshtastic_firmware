@@ -66,6 +66,38 @@ Observable<esp_sleep_wakeup_cause_t> notifyLightSleepEnd;
 
 // deep sleep support
 RTC_DATA_ATTR int bootCount = 0;
+#ifdef RESET_DIAG
+// Not initialised at boot, so it survives resets (not power loss): the phase we were in and the last restarts
+#define RESET_DIAG_MAGIC 0x52444731
+enum { DIAG_AWAKE = 1, DIAG_LIGHT_SLEEP = 2, DIAG_DEEP_SLEEP = 3 };
+struct ResetDiagEntry {
+    uint8_t reason, phase;
+    uint32_t aliveSecs;
+};
+RTC_NOINIT_ATTR static struct {
+    uint32_t magic, aliveSecs;
+    uint16_t total;
+    uint8_t phase;
+    ResetDiagEntry last[6];
+} resetDiag;
+
+static void resetDiagMark(uint8_t phase)
+{
+    resetDiag.phase = phase;
+    resetDiag.aliveSecs = millis() / 1000;
+}
+
+void logResetDiag()
+{
+    resetDiag.aliveSecs = millis() / 1000;
+    char buf[120] = "";
+    int n = 0;
+    for (int i = 0; i < min((int)resetDiag.total, 6) && n < (int)sizeof(buf); i++)
+        n += snprintf(buf + n, sizeof(buf) - n, " %u/%u/%us", resetDiag.last[i].reason, resetDiag.last[i].phase,
+                      resetDiag.last[i].aliveSecs);
+    LOG_DEBUG("Resets recorded: %u, newest first (reason/phase/uptime):%s", resetDiag.total, buf);
+}
+#endif
 #ifdef EXT_PWR_WAKE_PIN
 #include "power.h"
 RTC_DATA_ATTR uint8_t extFalseWakes = 0;
@@ -118,6 +150,17 @@ void initDeepSleep()
     bootCount++;
     const char *reason;
     wakeCause = esp_sleep_get_wakeup_cause();
+#ifdef RESET_DIAG
+    if (resetDiag.magic != RESET_DIAG_MAGIC) {
+        memset(&resetDiag, 0, sizeof(resetDiag));
+        resetDiag.magic = RESET_DIAG_MAGIC;
+    } else if (wakeCause == ESP_SLEEP_WAKEUP_UNDEFINED) { // a reset, not a wake from deep sleep
+        memmove(&resetDiag.last[1], &resetDiag.last[0], sizeof(resetDiag.last) - sizeof(resetDiag.last[0]));
+        resetDiag.last[0] = {(uint8_t)rtc_get_reset_reason(0), resetDiag.phase, resetDiag.aliveSecs};
+        resetDiag.total++;
+    }
+    resetDiagMark(DIAG_AWAKE);
+#endif
 
     switch (wakeCause) {
     case ESP_SLEEP_WAKEUP_EXT0:
@@ -176,6 +219,9 @@ void initDeepSleep()
         }
         LOG_WARN("No supply on wake (false pin wakes %u, timer retries %u), sleep again", extFalseWakesTotal, extRetryWakes);
         console->flush();
+#ifdef RESET_DIAG
+        resetDiagMark(DIAG_DEEP_SLEEP);
+#endif
         cpuDeepSleep(portMAX_DELAY);
     }
     extFalseWakes = 0;
@@ -389,6 +435,9 @@ void doDeepSleep(uint32_t msecToWake, bool skipPreflight = false, bool skipSaveN
 #endif
 
     console->flush();
+#ifdef RESET_DIAG
+    resetDiagMark(DIAG_DEEP_SLEEP);
+#endif
     cpuDeepSleep(msecToWake);
 }
 
@@ -482,7 +531,13 @@ esp_sleep_wakeup_cause_t doLightSleep(uint64_t sleepMsec) // FIXME, use a more r
     assert(res == ESP_OK);
 
     console->flush();
+#ifdef RESET_DIAG
+    resetDiagMark(DIAG_LIGHT_SLEEP);
+#endif
     res = esp_light_sleep_start();
+#ifdef RESET_DIAG
+    resetDiagMark(DIAG_AWAKE);
+#endif
     if (res != ESP_OK) {
         LOG_ERROR("esp_light_sleep_start result %d", res);
     }
