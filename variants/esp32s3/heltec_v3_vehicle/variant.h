@@ -67,7 +67,7 @@
 #define IDLE_SHUTDOWN 1
 
 // Awake but idle (screen timeout passed): keep the OLED on at this brightness (0-255) instead of turning it off
-#define SCREEN_DIM_BRIGHTNESS 16
+#define SCREEN_DIM_BRIGHTNESS 4
 
 // The MG-902 also contains a QMC5883L compass, wired to GPIO 33 (SDA) / 34 (SCL). It is
 // not used: on this module it cannot measure a steady field (tested 2026-11-19), so this
