@@ -81,12 +81,21 @@ static void shutdownEnter()
 #include "error.h"
 
 static uint32_t secsSlept;
+#ifdef EXT_PWR_ADC_CHANNEL
+static bool lsSkip; // externally powered when LS was entered: nothing was turned off, go straight back to DARK
+#endif
 
 static void lsEnter()
 {
     LOG_POWERFSM("lsEnter begin, ls_secs=%u", config.power.ls_secs);
+#ifdef EXT_PWR_ADC_CHANNEL
+    lsSkip = powerStatus && powerStatus->getHasUSB();
+    if (screen && !lsSkip)
+        screen->setOn(false);
+#else
     if (screen)
         screen->setOn(false);
+#endif
     secsSlept = 0; // How long have we been sleeping this time
 
     // LOG_INFO("lsEnter end");
@@ -100,7 +109,7 @@ static void lsIdle()
 
 #ifdef EXT_PWR_ADC_CHANNEL
     // Nothing to save on external power: go back to DARK (awake, Bluetooth on) instead of sleeping
-    if (powerStatus && powerStatus->getHasUSB()) {
+    if (lsSkip || (powerStatus && powerStatus->getHasUSB())) {
         powerFSM.trigger(EVENT_WAKE_TIMER);
         return;
     }
@@ -189,8 +198,13 @@ static void darkEnter()
 {
     LOG_POWERFSM("State: darkEnter");
     setBluetoothEnable(true);
+#ifdef SCREEN_DIM_BRIGHTNESS
+    if (screen)
+        screen->setDimmed();
+#else
     if (screen)
         screen->setOn(false);
+#endif
 }
 
 static void serialEnter()

@@ -66,6 +66,9 @@
 // a button press, a client talking to us, or a packet that is neither from nor relayed by a favourite node.
 #define IDLE_SHUTDOWN 1
 
+// Awake but idle (screen timeout passed): keep the OLED on at this brightness (0-255) instead of turning it off
+#define SCREEN_DIM_BRIGHTNESS 16
+
 // The MG-902 also contains a QMC5883L compass, wired to GPIO 33 (SDA) / 34 (SCL). It is
 // not used: on this module it cannot measure a steady field (tested 2026-11-19), so this
 // build has no compass driver and the secondary I2C bus keeps its stock pins.

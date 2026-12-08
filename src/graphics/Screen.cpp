@@ -807,12 +807,32 @@ void Screen::setOn(bool on, FrameCallback einkScreensaver)
     if (cardKbI2cImpl)
         cardKbI2cImpl->toggleBacklight(on);
 #endif
+#ifdef SCREEN_DIM_BRIGHTNESS
+    if (on)
+        applyDim(false);
+#endif
     if (!on)
         // We handle off commands immediately, because they might be called because the CPU is shutting down
         handleSetOn(false, einkScreensaver);
     else
         enqueueCmd(ScreenCmd{.cmd = Cmd::SET_ON});
 }
+
+#ifdef SCREEN_DIM_BRIGHTNESS
+void Screen::applyDim(bool dim)
+{
+    if (!useDisplay || dim == dimmed)
+        return;
+    dimmed = dim;
+    dispdev->setBrightness(dim ? SCREEN_DIM_BRIGHTNESS : brightness);
+}
+
+void Screen::setDimmed()
+{
+    applyDim(true);
+    enqueueCmd(ScreenCmd{.cmd = Cmd::SET_ON});
+}
+#endif
 
 void Screen::forceDisplay(bool forceUiUpdate)
 {

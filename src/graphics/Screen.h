@@ -264,6 +264,10 @@ class Screen : public concurrency::OSThread
 
     /// Turns the screen on/off. Optionally, pass a custom screensaver frame for E-Ink
     void setOn(bool on, FrameCallback einkScreensaver = NULL);
+#ifdef SCREEN_DIM_BRIGHTNESS
+    /// Turns the screen on at the dim level; setOn(true) restores the normal brightness
+    void setDimmed();
+#endif
     /**
      * Prepare the display for the unit going to the lowest power mode possible.  Most screens will just
      * poweroff, but eink screens will show a "I'm sleeping" graphic, possibly with a QR code
@@ -754,6 +758,10 @@ class Screen : public concurrency::OSThread
     bool useDisplay = false;
     /// Whether the display is currently powered
     bool screenOn = false;
+#ifdef SCREEN_DIM_BRIGHTNESS
+    bool dimmed = false;
+    void applyDim(bool dim);
+#endif
     // Whether we are showing the regular screen (as opposed to booth screen or
     // Bluetooth PIN screen)
     bool showingNormalScreen = false;
