@@ -25,6 +25,10 @@
 #include "mesh/wifi/WiFiAPClient.h"
 #endif
 #include "rom/rtc.h"
+#ifdef LIGHT_SLEEP_WDT_SECS
+#include "hal/wdt_hal.h"
+#include "soc/rtc.h"
+#endif
 #include <RadioLib.h>
 #include <driver/rtc_io.h>
 #include <driver/uart.h>
@@ -549,7 +553,20 @@ esp_sleep_wakeup_cause_t doLightSleep(uint64_t sleepMsec) // FIXME, use a more r
 #ifdef RESET_DIAG
     resetDiagMark(DIAG_LIGHT_SLEEP);
 #endif
+#ifdef LIGHT_SLEEP_WDT_SECS
+    wdt_hal_context_t rwdt;
+    wdt_hal_init(&rwdt, WDT_RWDT, 0, false);
+    wdt_hal_write_protect_disable(&rwdt);
+    wdt_hal_config_stage(&rwdt, WDT_STAGE0, LIGHT_SLEEP_WDT_SECS * rtc_clk_slow_freq_get_hz(), WDT_STAGE_ACTION_RESET_RTC);
+    wdt_hal_enable(&rwdt);
+    wdt_hal_write_protect_enable(&rwdt);
+#endif
     res = esp_light_sleep_start();
+#ifdef LIGHT_SLEEP_WDT_SECS
+    wdt_hal_write_protect_disable(&rwdt);
+    wdt_hal_disable(&rwdt);
+    wdt_hal_write_protect_enable(&rwdt);
+#endif
 #ifdef RESET_DIAG
     resetDiagMark(DIAG_AWAKE);
 #endif

@@ -66,6 +66,9 @@
 // a button press, a client talking to us, or a packet that is neither from nor relayed by a favourite node.
 #define IDLE_SHUTDOWN 1
 
+// esp_light_sleep_start() guards itself with a 1 s RTC watchdog unless one is already running: run a longer one
+#define LIGHT_SLEEP_WDT_SECS 10
+
 // Debug aid: remember the cause of each restart across resets and log the list with the power status
 #define RESET_DIAG 1
 
