@@ -12,6 +12,7 @@
 #include "MeshService.h"
 #include "NodeDB.h"
 #include "PowerMon.h"
+#include "Throttle.h"
 #include "configuration.h"
 #include "graphics/Screen.h"
 #include "main.h"
@@ -81,9 +82,6 @@ static void shutdownEnter()
 #include "error.h"
 
 static uint32_t secsSlept;
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
-static bool lsResume; // LS was left for a packet: carry secsSlept on, so the Bluetooth window still comes every ls_secs
-#endif
 static bool lsDetachedUsb; // the USB console was taken off the bus for a light sleep in this stay in LS
 #ifdef EXT_PWR_ADC_CHANNEL
 static bool lsSkip; // externally powered when LS was entered: nothing was turned off, go straight back to DARK
@@ -100,11 +98,7 @@ static void lsEnter()
     if (screen)
         screen->setOn(false);
 #endif
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
-    if (!lsResume)
-        secsSlept = 0;
-    lsResume = false;
-#else
+#ifndef PACKET_WAKE_WITHOUT_BLUETOOTH // there it runs on across packet wakes and restarts when it reaches ls_secs
     secsSlept = 0; // How long have we been sleeping this time
 #endif
 
@@ -175,9 +169,6 @@ static void lsIdle()
                 } else {
                     // Otherwise let the NB state handle the IRQ (and that state will handle stuff like IRQs etc)
                     // we lie and say "wake timer" because the interrupt will be handled by the regular IRQ code
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
-                    lsResume = true;
-#endif
                     powerFSM.trigger(EVENT_WAKE_TIMER);
                 }
                 break;
@@ -195,12 +186,23 @@ static void lsIdle()
             }
             // Someone says we can't sleep now, so just save some power by sleeping the CPU for 100ms or so
             delay(100);
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+            // Time held awake counts toward ls_secs too, or Bluetooth would never come on under a USB host
+            static uint32_t awakeSinceMs = 0;
+            if (!awakeSinceMs)
+                awakeSinceMs = millis() | 1;
+            if (!Throttle::isWithinTimespanMs(awakeSinceMs, 1000)) {
+                secsSlept++;
+                awakeSinceMs = millis() | 1;
+            }
+#endif
         }
     } else {
         // Time to stop sleeping!
         statusLEDModule->setPowerLED(false);
         LOG_INFO("Reached ls_secs, service loop()");
 #ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+        secsSlept = 0;
         powerFSM.trigger(EVENT_LS_TIMER);
 #else
         powerFSM.trigger(EVENT_WAKE_TIMER);
