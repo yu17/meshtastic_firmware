@@ -98,7 +98,7 @@ static void lsEnter()
     if (screen)
         screen->setOn(false);
 #endif
-#ifndef PACKET_WAKE_WITHOUT_BLUETOOTH // there it runs on across packet wakes and restarts when it reaches ls_secs
+#ifndef PACKET_WAKE_SHORT // there it runs on across packet wakes and restarts when it reaches ls_secs
     secsSlept = 0; // How long have we been sleeping this time
 #endif
 
@@ -186,7 +186,7 @@ static void lsIdle()
             }
             // Someone says we can't sleep now, so just save some power by sleeping the CPU for 100ms or so
             delay(100);
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+#ifdef PACKET_WAKE_SHORT
             // Time held awake counts toward ls_secs too, or Bluetooth would never come on under a USB host
             static uint32_t awakeSinceMs = 0;
             if (!awakeSinceMs)
@@ -201,7 +201,7 @@ static void lsIdle()
         // Time to stop sleeping!
         statusLEDModule->setPowerLED(false);
         LOG_INFO("Reached ls_secs, service loop()");
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+#ifdef PACKET_WAKE_SHORT
         secsSlept = 0;
         powerFSM.trigger(EVENT_LS_TIMER);
 #else
@@ -322,7 +322,20 @@ State stateSDS(sdsEnter, NULL, NULL, "SDS");
 State stateLowBattSDS(lowBattSDSEnter, NULL, NULL, "SDS");
 State stateLS(lsEnter, lsIdle, lsExit, "LS");
 State stateNB(nbEnter, NULL, NULL, "NB");
+#ifdef PACKET_WAKE_SHORT
+// A phone in an API session keeps the node in DARK, also while it is quiet. Only a bonded phone gets that far.
+static void darkIdle()
+{
+    static uint32_t lastHoldMs = 0;
+    if (service && service->api_state == MeshService::STATE_BLE && !Throttle::isWithinTimespanMs(lastHoldMs, 10000)) {
+        lastHoldMs = millis();
+        powerFSM.trigger(EVENT_CONTACT_FROM_PHONE);
+    }
+}
+State stateDARK(darkEnter, darkIdle, NULL, "DARK");
+#else
 State stateDARK(darkEnter, NULL, NULL, "DARK");
+#endif
 State stateSERIAL(serialEnter, NULL, serialExit, "SERIAL");
 State stateBOOT(bootEnter, NULL, NULL, "BOOT");
 State stateON(onEnter, onIdle, NULL, "ON");
@@ -337,8 +350,8 @@ void PowerFSM_setup()
                          : 0);
     // Does a packet wake us into NB (no Bluetooth, no screen) for min_wake_secs, as on a router?
     bool wakeToNB = isRouter;
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
-    // On this build a power-saving node does too; only the ls_secs timer opens the Bluetooth window (EVENT_LS_TIMER)
+#ifdef PACKET_WAKE_SHORT
+    // On this build a power-saving node does too; only the ls_secs timer gives the long wake (EVENT_LS_TIMER)
     if (config.power.is_power_saving)
         wakeToNB = true;
 #endif
@@ -355,7 +368,7 @@ void PowerFSM_setup()
     powerFSM.add_transition(&stateLS, &stateDARK, EVENT_WAKE_TIMER, NULL, "Wake timer");
 #endif
 
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+#ifdef PACKET_WAKE_SHORT
     powerFSM.add_transition(&stateLS, &stateDARK, EVENT_LS_TIMER, NULL, "ls_secs timer");
 #endif
 
@@ -433,6 +446,11 @@ void PowerFSM_setup()
     powerFSM.add_transition(&stateSERIAL, &stateON, EVENT_SERIAL_DISCONNECTED, NULL, "serial disconnect");
 
     powerFSM.add_transition(&stateDARK, &stateDARK, EVENT_CONTACT_FROM_PHONE, NULL, "Contact from phone");
+#ifdef PACKET_WAKE_SHORT
+    // Bluetooth advertises whenever the CPU is awake. A bonded phone that starts talking in a packet wake stays connected.
+    powerFSM.add_transition(&stateNB, &stateDARK, EVENT_CONTACT_FROM_PHONE, NULL, "Contact from phone");
+    powerFSM.add_transition(&stateLS, &stateDARK, EVENT_CONTACT_FROM_PHONE, NULL, "Contact from phone");
+#endif
 
 #ifdef USE_EINK
     // Allow E-Ink devices to suppress the screensaver, if screen timeout set to 0
