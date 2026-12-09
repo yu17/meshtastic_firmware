@@ -26,6 +26,55 @@
 #include <nvs.h>
 #include <nvs_flash.h>
 
+// The console is the hardware USB-serial/JTAG peripheral only when Arduino's CDC-on-boot is on and the PHY is
+// not routed to TinyUSB. Same idea as upstream #12141, which needs usb_serial_jtag_is_connected() from
+// ESP-IDF 5; this SDK is 4.4, so the peripheral's registers are read directly.
+#if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT && defined(ARDUINO_USB_MODE) && ARDUINO_USB_MODE &&              \
+    defined(CONFIG_IDF_TARGET_ESP32S3)
+#include "Throttle.h"
+#include "soc/usb_serial_jtag_reg.h"
+#define HAS_USB_CONSOLE_HOST_DETECT 1
+// How long a host counts as attached after its last frame was seen
+#define USB_CONSOLE_HOST_GRACE_MS 5000
+#endif
+
+bool usbConsoleHostAttached()
+{
+#ifdef HAS_USB_CONSOLE_HOST_DETECT
+    // A host sends a start-of-frame every millisecond to a device it has enumerated, and the peripheral
+    // latches its number. Two readings a few ms apart differ only while a host is there; a charger, a
+    // power-only lead or an empty socket leave it unchanged.
+    static uint32_t lastSeenMs = 0;
+    uint32_t a = REG_GET_FIELD(USB_SERIAL_JTAG_FRAM_NUM_REG, USB_SERIAL_JTAG_SOF_FRAME_INDEX);
+    delay(3);
+    uint32_t b = REG_GET_FIELD(USB_SERIAL_JTAG_FRAM_NUM_REG, USB_SERIAL_JTAG_SOF_FRAME_INDEX);
+    if (a != b) {
+        lastSeenMs = millis() | 1; // never 0, which means "no host seen yet"
+        return true;
+    }
+    return lastSeenMs && Throttle::isWithinTimespanMs(lastSeenMs, USB_CONSOLE_HOST_GRACE_MS);
+#else
+    return false;
+#endif
+}
+
+void usbConsoleDetach()
+{
+#ifdef HAS_USB_CONSOLE_HOST_DETECT
+    // Software control of the pad pulls, D+ pull-up off: to a host this is an unplugged device
+    REG_SET_BIT(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_PAD_PULL_OVERRIDE);
+    REG_CLR_BIT(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_DP_PULLUP);
+#endif
+}
+
+void usbConsoleAttach()
+{
+#ifdef HAS_USB_CONSOLE_HOST_DETECT
+    REG_SET_BIT(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_DP_PULLUP);
+    REG_CLR_BIT(USB_SERIAL_JTAG_CONF0_REG, USB_SERIAL_JTAG_PAD_PULL_OVERRIDE);
+#endif
+}
+
 // Weak empty variant shutdown prep function.
 // May be redefined by variant files.
 void variant_shutdown() __attribute__((weak));

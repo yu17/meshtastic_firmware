@@ -81,6 +81,10 @@ static void shutdownEnter()
 #include "error.h"
 
 static uint32_t secsSlept;
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+static bool lsResume; // LS was left for a packet: carry secsSlept on, so the Bluetooth window still comes every ls_secs
+#endif
+static bool lsDetachedUsb; // the USB console was taken off the bus for a light sleep in this stay in LS
 #ifdef EXT_PWR_ADC_CHANNEL
 static bool lsSkip; // externally powered when LS was entered: nothing was turned off, go straight back to DARK
 #endif
@@ -96,7 +100,13 @@ static void lsEnter()
     if (screen)
         screen->setOn(false);
 #endif
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+    if (!lsResume)
+        secsSlept = 0;
+    lsResume = false;
+#else
     secsSlept = 0; // How long have we been sleeping this time
+#endif
 
     // LOG_INFO("lsEnter end");
 }
@@ -117,8 +127,14 @@ static void lsIdle()
 
     // Do we have more sleeping to do?
     if (secsSlept < config.power.ls_secs) {
+        // The chip's own USB port does not survive a light sleep under a host (upstream #12141): the host gets
+        // no answers, gives up, and nothing on this side makes it try again. So no sleep while a host is there;
+        // the state stays LS with the CPU awake, like the preflight veto. A node on a battery or a charger sleeps.
         // If some other service would stall sleep, don't let sleep happen yet
-        if (doPreflightSleep()) {
+        if (!usbConsoleHostAttached() && doPreflightSleep()) {
+            // Off the USB bus while asleep, so a host plugged in meanwhile waits for lsExit() instead of failing
+            usbConsoleDetach();
+            lsDetachedUsb = true;
             // Briefly come out of sleep long enough to blink the led once every few seconds
             uint32_t sleepTime = SLEEP_TIME;
 
@@ -159,11 +175,24 @@ static void lsIdle()
                 } else {
                     // Otherwise let the NB state handle the IRQ (and that state will handle stuff like IRQs etc)
                     // we lie and say "wake timer" because the interrupt will be handled by the regular IRQ code
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+                    lsResume = true;
+#endif
                     powerFSM.trigger(EVENT_WAKE_TIMER);
                 }
                 break;
             }
         } else {
+            // Say why, once per stay in LS
+            static bool loggedUsbVeto = false;
+            if (usbConsoleHostAttached()) {
+                if (!loggedUsbVeto) {
+                    LOG_INFO("Skip light sleep: USB host attached");
+                    loggedUsbVeto = true;
+                }
+            } else {
+                loggedUsbVeto = false;
+            }
             // Someone says we can't sleep now, so just save some power by sleeping the CPU for 100ms or so
             delay(100);
         }
@@ -171,7 +200,11 @@ static void lsIdle()
         // Time to stop sleeping!
         statusLEDModule->setPowerLED(false);
         LOG_INFO("Reached ls_secs, service loop()");
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+        powerFSM.trigger(EVENT_LS_TIMER);
+#else
         powerFSM.trigger(EVENT_WAKE_TIMER);
+#endif
     }
 #endif
 }
@@ -179,6 +212,12 @@ static void lsIdle()
 static void lsExit()
 {
     LOG_POWERFSM("State: lsExit");
+#ifdef ARCH_ESP32
+    if (lsDetachedUsb) {
+        usbConsoleAttach(); // a host that is there enumerates us now; its frames then keep us out of light sleep
+        lsDetachedUsb = false;
+    }
+#endif
 }
 
 static void nbEnter()
@@ -294,6 +333,13 @@ void PowerFSM_setup()
                       config.device.role == meshtastic_Config_DeviceConfig_Role_ROUTER_LATE)
                          ? 1
                          : 0);
+    // Does a packet wake us into NB (no Bluetooth, no screen) for min_wake_secs, as on a router?
+    bool wakeToNB = isRouter;
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+    // On this build a power-saving node does too; only the ls_secs timer opens the Bluetooth window (EVENT_LS_TIMER)
+    if (config.power.is_power_saving)
+        wakeToNB = true;
+#endif
     bool hasPower = isPowered();
 
     LOG_INFO("PowerFSM init, USB power=%d", hasPower ? 1 : 0);
@@ -302,14 +348,18 @@ void PowerFSM_setup()
     // wake timer expired or a packet arrived
     // if we are a router node, we go to NB (no need for bluetooth) otherwise we go to DARK (so we can send message to phone)
 #ifdef ARCH_ESP32
-    powerFSM.add_transition(&stateLS, isRouter ? &stateNB : &stateDARK, EVENT_WAKE_TIMER, NULL, "Wake timer");
+    powerFSM.add_transition(&stateLS, wakeToNB ? &stateNB : &stateDARK, EVENT_WAKE_TIMER, NULL, "Wake timer");
 #else // Don't go into a no-bluetooth state on low power platforms
     powerFSM.add_transition(&stateLS, &stateDARK, EVENT_WAKE_TIMER, NULL, "Wake timer");
 #endif
 
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+    powerFSM.add_transition(&stateLS, &stateDARK, EVENT_LS_TIMER, NULL, "ls_secs timer");
+#endif
+
     // We need this transition, because we might not transition if we were waiting to enter light-sleep, because when we wake from
     // light sleep we _always_ transition to NB or dark and
-    powerFSM.add_transition(&stateLS, isRouter ? &stateNB : &stateDARK, EVENT_PACKET_FOR_PHONE, NULL,
+    powerFSM.add_transition(&stateLS, wakeToNB ? &stateNB : &stateDARK, EVENT_PACKET_FOR_PHONE, NULL,
                             "Received packet, exiting light sleep");
     powerFSM.add_transition(&stateNB, &stateNB, EVENT_PACKET_FOR_PHONE, NULL, "Received packet, resetting win wake");
 
@@ -349,7 +399,7 @@ void PowerFSM_setup()
     powerFSM.add_transition(&stateON, &stateON, EVENT_BLUETOOTH_PAIR, NULL, "Bluetooth pairing");
 
     // if we are a router we don't turn the screen on for these things
-    if (!isRouter) {
+    if (!wakeToNB) {
         // if any packet destined for phone arrives, turn on bluetooth at least
         powerFSM.add_transition(&stateNB, &stateDARK, EVENT_PACKET_FOR_PHONE, NULL, "Packet for phone");
 

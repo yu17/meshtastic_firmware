@@ -85,3 +85,11 @@
  */
 #define DEEP_SLEEP_MAX_SECS 3600
 #define DEEP_SLEEP_RESUME_MV 3600
+
+/*
+ * With power saving on, a received packet wakes the node into the short no-Bluetooth state
+ * (power.min_wake_secs, screen off) as on a ROUTER, instead of 60 s with Bluetooth on. Bluetooth
+ * comes on for power.wait_bluetooth_secs only when light sleep has added up to power.ls_secs,
+ * and after a button press. A received text message no longer turns the screen on.
+ */
+#define PACKET_WAKE_WITHOUT_BLUETOOTH
