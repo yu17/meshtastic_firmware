@@ -196,6 +196,12 @@ void esp32Loop()
 
 void cpuDeepSleep(uint32_t msecToWake)
 {
+#ifdef DEEP_SLEEP_MAX_SECS
+    // The only call of esp_deep_sleep_start() is at the end of this function, so limiting the time here puts a
+    // timer on every deep sleep, "forever" (portMAX_DELAY) included.
+    if (msecToWake > DEEP_SLEEP_MAX_SECS * 1000UL)
+        msecToWake = DEEP_SLEEP_MAX_SECS * 1000UL;
+#endif
     /*
     Some ESP32 IOs have internal pullups or pulldowns, which are enabled by default.
     If an external circuit drives this pin in deep sleep mode, current consumption may

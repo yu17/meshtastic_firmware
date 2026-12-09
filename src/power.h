@@ -148,3 +148,7 @@ extern Power *power;
 #ifdef EXT_PWR_ADC_CHANNEL
 uint16_t readExtPowerMv();
 #endif
+
+#ifdef DEEP_SLEEP_RESUME_MV
+uint16_t readBatteryMvEarly();
+#endif

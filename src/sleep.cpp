@@ -83,6 +83,11 @@ uint32_t idleElapsedMs()
     return idleSavedMs;
 }
 #endif
+#ifdef DEEP_SLEEP_RESUME_MV
+#include "power.h"
+RTC_DATA_ATTR static uint16_t lowBatteryWakes = 0; // timed wakes in a row that found the battery still low
+#endif
+
 #ifdef EXT_PWR_WAKE_PIN
 #include "power.h"
 RTC_DATA_ATTR uint8_t extFalseWakes = 0;
@@ -187,6 +192,25 @@ void initDeepSleep()
     LOG_INFO("Booted, wake cause %d (boot count %d), reset_reason=%s", wakeCause, bootCount, reason);
 #endif
 
+#ifdef DEEP_SLEEP_RESUME_MV
+    // After a timed deep sleep or a brown-out, boot only once the battery has recovered; otherwise sleep again.
+    // This runs before any RTC pad hold is released, so the pins stay as the last deep sleep left them.
+    if (wakeCause == ESP_SLEEP_WAKEUP_TIMER || esp_reset_reason() == ESP_RST_BROWNOUT ||
+        rtc_get_reset_reason(0) == RTCWDT_BROWN_OUT_RESET) {
+        uint16_t batteryMv = readBatteryMvEarly();
+        if (batteryMv < DEEP_SLEEP_RESUME_MV) {
+            lowBatteryWakes++;
+            LOG_INFO("Battery %u mV, below %u: back to deep sleep (%u in a row)", batteryMv, DEEP_SLEEP_RESUME_MV,
+                     lowBatteryWakes);
+            if (console)
+                console->flush();
+            cpuDeepSleep(portMAX_DELAY); // limited to DEEP_SLEEP_MAX_SECS there
+        }
+        LOG_INFO("Battery %u mV, booting after %u wakes with a low battery", batteryMv, lowBatteryWakes);
+    }
+    lowBatteryWakes = 0;
+#endif
+
 #ifdef EXT_PWR_WAKE_PIN
     // The supply pin floats in the undefined logic band on battery, so confirm the wake with the ADC
     bool retry = wakeCause == ESP_SLEEP_WAKEUP_TIMER && extFalseWakes >= EXT_PWR_WAKE_MAX_FALSE;
@@ -249,11 +273,19 @@ static void waitEnterSleep(bool skipPreflight = false)
 
 void doDeepSleep(uint32_t msecToWake, bool skipPreflight = false, bool skipSaveNodeDb = false)
 {
+#ifdef DEEP_SLEEP_MAX_SECS
+    if (msecToWake / 1000 > DEEP_SLEEP_MAX_SECS) {
+        LOG_INFO("Enter deep sleep for %u seconds (the limit of this build)", DEEP_SLEEP_MAX_SECS);
+    } else {
+        LOG_INFO("Enter deep sleep for %u seconds", msecToWake / 1000);
+    }
+#else
     if (INCLUDE_vTaskSuspend && (msecToWake == portMAX_DELAY)) {
         LOG_INFO("Enter deep sleep forever");
     } else {
         LOG_INFO("Enter deep sleep for %u seconds", msecToWake / 1000);
     }
+#endif
 
     // not using wifi yet, but once we are this is needed to shutoff the radio hw
     // esp_wifi_stop();

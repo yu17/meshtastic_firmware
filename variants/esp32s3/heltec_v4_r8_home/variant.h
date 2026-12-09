@@ -72,3 +72,16 @@
 #define PIN_SENSOR_EN 42 // switched on in setup() before the I2C scan
 #define PIN_SENSOR_EN_ACTIVE LOW
 #define PERIPHERAL_WARMUP_MS 1000 // let the sensor supply settle before the scan
+
+/*
+ * Solar node in a sealed case: the buttons are hard to reach, so nothing may leave the node
+ * waiting for a button press.
+ * DEEP_SLEEP_MAX_SECS: every deep sleep gets a timer of at most this long, including a
+ * shutdown asked for by the user ("forever" upstream) and whatever power.sds_secs says.
+ * DEEP_SLEEP_RESUME_MV: on a timer wake from deep sleep, or a restart after a brown-out, the
+ * node goes straight back to deep sleep unless the battery reads at least this much. The
+ * firmware gives up at 3100 mV under load (OCV_ARRAY), so this is the upper end of the
+ * hysteresis. A button wake, the reset button and power-on always boot.
+ */
+#define DEEP_SLEEP_MAX_SECS 3600
+#define DEEP_SLEEP_RESUME_MV 3600

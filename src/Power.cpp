@@ -96,6 +96,23 @@ uint16_t readExtPowerMv()
     return esp_adc_cal_raw_to_voltage(raw / 8, &extPwrCharacs) * EXT_PWR_ADC_MULTIPLIER;
 }
 #endif
+
+#ifdef DEEP_SLEEP_RESUME_MV
+// Battery voltage in mV straight from the sense divider, for use before Power::setup() and before the settings
+// are loaded (so power.adc_multiplier_override does not apply here). Needs a divider that is always connected.
+uint16_t readBatteryMvEarly()
+{
+    esp_adc_cal_characteristics_t characs;
+    pinMode(BATTERY_PIN, INPUT);
+    adc1_config_width(ADC_WIDTH_BIT_12);
+    adc1_config_channel_atten(adc_channel, atten);
+    esp_adc_cal_characterize(ADC_UNIT_1, atten, ADC_WIDTH_BIT_12, DEFAULT_VREF, &characs);
+    uint32_t raw = 0;
+    for (int i = 0; i < 16; i++)
+        raw += adc1_get_raw(adc_channel);
+    return esp_adc_cal_raw_to_voltage(raw / 16, &characs) * (ADC_MULTIPLIER);
+}
+#endif
 #endif // BATTERY_PIN && ARCH_ESP32
 
 #ifdef EXT_CHRG_DETECT
