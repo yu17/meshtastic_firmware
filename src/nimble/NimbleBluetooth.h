@@ -7,8 +7,6 @@ class NimbleBluetooth : BluetoothApi
     void setup();
     void shutdown();
     void deinit();
-    /// Stop or resume advertising without touching the stack: while paused nobody can connect
-    void pauseAdvertising(bool pause);
     void clearBonds();
     bool isActive();
     bool isConnected();

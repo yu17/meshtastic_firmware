@@ -98,11 +98,6 @@ void setBluetoothEnable(bool enable)
             powerMon->setState(meshtastic_PowerMon_State_BT_On);
             nimbleBluetooth->setup();
         }
-#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
-        // Bluetooth cannot be shut down and brought back (below), but advertising can be paused
-        else
-            nimbleBluetooth->pauseAdvertising(!enable);
-#endif
         // For ESP32, no way to recover from bluetooth shutdown without reboot
         // BLE advertising automatically stops when MCU enters light-sleep(?)
         // For deep-sleep, shutdown hardware with nimbleBluetooth->deinit(). Requires reboot to reverse
