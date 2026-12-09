@@ -774,6 +774,22 @@ void NimbleBluetooth::deinit()
 #endif
 }
 
+void NimbleBluetooth::pauseAdvertising(bool pause)
+{
+#if defined(ARCH_ESP32) && !defined(NIMBLE_TWO)
+    if (!bleServer || isDeInit)
+        return;
+    NimBLEAdvertising *pAdvertising = NimBLEDevice::getAdvertising();
+    if (pause) {
+        // A disconnect restarts advertising by itself, so look at what it is doing, not at what was asked last
+        if (pAdvertising->isAdvertising())
+            pAdvertising->stop();
+    } else if (!isConnected() && !pAdvertising->isAdvertising()) {
+        startAdvertising();
+    }
+#endif
+}
+
 // Has initial setup been completed
 bool NimbleBluetooth::isActive()
 {

@@ -98,7 +98,11 @@ static void lsEnter()
     if (screen)
         screen->setOn(false);
 #endif
-#ifndef PACKET_WAKE_WITHOUT_BLUETOOTH // there it runs on across packet wakes and restarts when it reaches ls_secs
+#ifdef PACKET_WAKE_WITHOUT_BLUETOOTH
+    // secsSlept runs on across packet wakes and restarts when it reaches ls_secs.
+    // No Bluetooth in LS either, also when a USB host keeps the node from sleeping.
+    setBluetoothEnable(false);
+#else
     secsSlept = 0; // How long have we been sleeping this time
 #endif
 
