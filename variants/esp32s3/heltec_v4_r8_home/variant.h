@@ -73,24 +73,11 @@
 #define PIN_SENSOR_EN_ACTIVE LOW
 #define PERIPHERAL_WARMUP_MS 1000 // let the sensor supply settle before the scan
 
-/*
- * Solar node in a sealed case: the buttons are hard to reach, so nothing may leave the node
- * waiting for a button press.
- * DEEP_SLEEP_MAX_SECS: every deep sleep gets a timer of at most this long, including a
- * shutdown asked for by the user ("forever" upstream) and whatever power.sds_secs says.
- * DEEP_SLEEP_RESUME_MV: on a timer wake from deep sleep, or a restart after a brown-out, the
- * node goes straight back to deep sleep unless the battery reads at least this much. The
- * firmware gives up at 3100 mV under load (OCV_ARRAY), so this is the upper end of the
- * hysteresis. A button wake, the reset button and power-on always boot.
- */
+// Solar node in a sealed case, buttons hard to reach: every deep sleep is timed (at most DEEP_SLEEP_MAX_SECS,
+// shutdown included), and a timer wake or brown-out restart boots only at DEEP_SLEEP_RESUME_MV or more.
 #define DEEP_SLEEP_MAX_SECS 3600
 #define DEEP_SLEEP_RESUME_MV 3600
 
-/*
- * With power saving on, a received packet wakes the node for power.min_wake_secs only (screen
- * off), as on a ROUTER, instead of power.wait_bluetooth_secs. The long wake comes when light
- * sleep has added up to power.ls_secs, and after a button press. Bluetooth advertises whenever
- * the node is awake; a bonded phone that connects, in either kind of wake, keeps it awake until
- * it disconnects. A received text message no longer turns the screen on.
- */
+// With power saving on, a packet wakes the node for power.min_wake_secs only; the long wake comes every
+// power.ls_secs of sleep. A bonded phone that connects in either keeps it awake. Texts do not light the screen.
 #define PACKET_WAKE_SHORT

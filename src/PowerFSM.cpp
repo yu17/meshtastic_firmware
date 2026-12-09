@@ -83,6 +83,7 @@ static void shutdownEnter()
 
 static uint32_t secsSlept;
 static bool lsDetachedUsb; // the USB console was taken off the bus for a light sleep in this stay in LS
+static bool loggedUsbVeto; // "Skip light sleep" is logged once per run of skipped sleeps
 #ifdef EXT_PWR_ADC_CHANNEL
 static bool lsSkip; // externally powered when LS was entered: nothing was turned off, go straight back to DARK
 #endif
@@ -121,14 +122,14 @@ static void lsIdle()
 
     // Do we have more sleeping to do?
     if (secsSlept < config.power.ls_secs) {
-        // The chip's own USB port does not survive a light sleep under a host (upstream #12141): the host gets
-        // no answers, gives up, and nothing on this side makes it try again. So no sleep while a host is there;
-        // the state stays LS with the CPU awake, like the preflight veto. A node on a battery or a charger sleeps.
+        // The chip's own USB port can hang if it light-sleeps under a host (upstream #12141): stay awake in LS then
+        bool usbHost = usbConsoleHostAttached();
         // If some other service would stall sleep, don't let sleep happen yet
-        if (!usbConsoleHostAttached() && doPreflightSleep()) {
-            // Off the USB bus while asleep, so a host plugged in meanwhile waits for lsExit() instead of failing
+        if (!usbHost && doPreflightSleep()) {
+            // Off the USB bus while asleep: a host plugged in meanwhile is picked up cleanly in lsExit()
             usbConsoleDetach();
             lsDetachedUsb = true;
+            loggedUsbVeto = false;
             // Briefly come out of sleep long enough to blink the led once every few seconds
             uint32_t sleepTime = SLEEP_TIME;
 
@@ -174,28 +175,12 @@ static void lsIdle()
                 break;
             }
         } else {
-            // Say why, once per stay in LS
-            static bool loggedUsbVeto = false;
-            if (usbConsoleHostAttached()) {
-                if (!loggedUsbVeto) {
-                    LOG_INFO("Skip light sleep: USB host attached");
-                    loggedUsbVeto = true;
-                }
-            } else {
-                loggedUsbVeto = false;
+            if (usbHost && !loggedUsbVeto) {
+                LOG_INFO("Skip light sleep: USB host attached");
+                loggedUsbVeto = true;
             }
             // Someone says we can't sleep now, so just save some power by sleeping the CPU for 100ms or so
             delay(100);
-#ifdef PACKET_WAKE_SHORT
-            // Time held awake counts toward ls_secs too, or Bluetooth would never come on under a USB host
-            static uint32_t awakeSinceMs = 0;
-            if (!awakeSinceMs)
-                awakeSinceMs = millis() | 1;
-            if (!Throttle::isWithinTimespanMs(awakeSinceMs, 1000)) {
-                secsSlept++;
-                awakeSinceMs = millis() | 1;
-            }
-#endif
         }
     } else {
         // Time to stop sleeping!
@@ -348,7 +333,7 @@ void PowerFSM_setup()
                       config.device.role == meshtastic_Config_DeviceConfig_Role_ROUTER_LATE)
                          ? 1
                          : 0);
-    // Does a packet wake us into NB (no Bluetooth, no screen) for min_wake_secs, as on a router?
+    // Does a packet wake us into NB for min_wake_secs, as on a router?
     bool wakeToNB = isRouter;
 #ifdef PACKET_WAKE_SHORT
     // On this build a power-saving node does too; only the ls_secs timer gives the long wake (EVENT_LS_TIMER)

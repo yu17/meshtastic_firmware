@@ -16,12 +16,10 @@ extern uint8_t extFalseWakes; // consecutive wakes by the supply pin with no sup
 #endif
 esp_sleep_wakeup_cause_t doLightSleep(uint64_t msecToWake);
 
-/// True while a USB host is talking to the chip's own USB-serial/JTAG port (it is sending frames). The port
-/// does not survive a light sleep under a host, so lsIdle() does not sleep while this is true. Always false
-/// where the console is not that peripheral (a CP2102 board, a TinyUSB build).
+/// True while a USB host is sending frames to the chip's own USB-serial/JTAG port; lsIdle() then does not sleep.
+/// Always false where the console is not that peripheral (a CP2102 board, a TinyUSB build).
 bool usbConsoleHostAttached();
-/// Leave the USB bus (D+ pull-up off) before light sleep and rejoin it after, so that a host sees a clean
-/// unplug and replug instead of a device that has stopped answering. No effect without that peripheral.
+/// Leave the USB bus (D+ pull-up off) for a light sleep and rejoin it after: a host sees an unplug and a replug.
 void usbConsoleDetach(), usbConsoleAttach();
 
 extern esp_sleep_source_t wakeCause;

@@ -26,9 +26,8 @@
 #include <nvs.h>
 #include <nvs_flash.h>
 
-// The console is the hardware USB-serial/JTAG peripheral only when Arduino's CDC-on-boot is on and the PHY is
-// not routed to TinyUSB. Same idea as upstream #12141, which needs usb_serial_jtag_is_connected() from
-// ESP-IDF 5; this SDK is 4.4, so the peripheral's registers are read directly.
+// Only where the console is the chip's USB-serial/JTAG peripheral (CDC on boot, PHY not routed to TinyUSB).
+// Upstream #12141 uses usb_serial_jtag_is_connected() from ESP-IDF 5; this SDK is 4.4, so the registers are read.
 #if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT && defined(ARDUINO_USB_MODE) && ARDUINO_USB_MODE &&              \
     defined(CONFIG_IDF_TARGET_ESP32S3)
 #include "Throttle.h"
@@ -41,9 +40,8 @@
 bool usbConsoleHostAttached()
 {
 #ifdef HAS_USB_CONSOLE_HOST_DETECT
-    // A host sends a start-of-frame every millisecond to a device it has enumerated, and the peripheral
-    // latches its number. Two readings a few ms apart differ only while a host is there; a charger, a
-    // power-only lead or an empty socket leave it unchanged.
+    // An enumerated device gets a start-of-frame every ms and the peripheral latches its number, so two
+    // readings a few ms apart differ only under a host, not on a charger or a power-only lead.
     static uint32_t lastSeenMs = 0;
     uint32_t a = REG_GET_FIELD(USB_SERIAL_JTAG_FRAM_NUM_REG, USB_SERIAL_JTAG_SOF_FRAME_INDEX);
     delay(3);
