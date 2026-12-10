@@ -182,6 +182,13 @@ void initDeepSleep()
 {
 #ifdef ARCH_ESP32
     bootCount++;
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+    // The OTA loader's SDK sets every pin to switch off in light sleep, and its restart into us keeps that: the
+    // button then reads low to the sleep logic and every light sleep ends at once. Undo it.
+    for (int i = 0; i < GPIO_NUM_MAX; i++)
+        if (GPIO_IS_VALID_GPIO(i))
+            gpio_sleep_sel_dis((gpio_num_t)i);
+#endif
     const char *reason;
     wakeCause = esp_sleep_get_wakeup_cause();
 #ifdef IDLE_SHUTDOWN
