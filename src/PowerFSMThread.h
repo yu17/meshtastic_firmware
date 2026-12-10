@@ -33,7 +33,16 @@ class PowerFSMThread : public OSThread
             idleElapsedMs(); // keeps the saved idle time current
         } else if (config.power.on_battery_shutdown_after_secs > 0 && config.power.on_battery_shutdown_after_secs != UINT32_MAX &&
                    idleElapsedMs() > Default::getConfiguredOrDefaultMs(config.power.on_battery_shutdown_after_secs)) {
-            powerFSM.trigger(EVENT_SHUTDOWN);
+#ifdef EXT_PWR_ADC_CHANNEL
+            // getHasUSB() can be 20 s old: read the supply again before giving up on it
+            if (!idleShutdown && readExtPowerMv() >= EXT_PWR_ADC_THRESHOLD_MV)
+                timeLastPowered = millis();
+            else
+#endif
+            {
+                idleShutdown = true;
+                powerFSM.trigger(EVENT_SHUTDOWN);
+            }
         }
 #else
         } else if (config.power.on_battery_shutdown_after_secs > 0 && config.power.on_battery_shutdown_after_secs != UINT32_MAX &&

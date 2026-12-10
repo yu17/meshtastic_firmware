@@ -75,6 +75,7 @@ RTC_DATA_ATTR int bootCount = 0;
 #define IDLE_SAVED_MAGIC 0x49444c45
 RTC_NOINIT_ATTR static uint32_t idleSavedMagic, idleSavedMs;
 static uint32_t idleCarryMs;
+bool idleShutdown = false;
 
 // Time since the last activity; what was carried over a reset counts until the first activity after it
 uint32_t idleElapsedMs()

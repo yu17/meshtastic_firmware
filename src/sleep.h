@@ -10,6 +10,7 @@ void doDeepSleep(uint32_t msecToWake, bool skipPreflight, bool skipSaveNodeDb), 
 #include "esp_sleep.h"
 #ifdef IDLE_SHUTDOWN
 uint32_t idleElapsedMs();
+extern bool idleShutdown; // the shutdown under way was started by the idle timer, not by the user
 #endif
 #ifdef EXT_PWR_WAKE_PIN
 extern uint8_t extFalseWakes; // consecutive wakes by the supply pin with no supply present

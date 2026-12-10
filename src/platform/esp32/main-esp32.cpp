@@ -317,6 +317,13 @@ void cpuDeepSleep(uint32_t msecToWake)
         msecToWake = EXT_PWR_WAKE_RETRY_SECS * 1000;
     else if (readExtPowerMv() < EXT_PWR_ADC_THRESHOLD_MV)
         esp_sleep_enable_ext0_wakeup((gpio_num_t)EXT_PWR_WAKE_PIN, 1);
+#ifdef IDLE_SHUTDOWN
+    else if (idleShutdown) {
+        // The supply came back during an idle shutdown: wake at once, through the timer check that boots with the screen
+        extFalseWakes = EXT_PWR_WAKE_MAX_FALSE;
+        msecToWake = 1000;
+    }
+#endif
 #endif
     variant_shutdown();
 
