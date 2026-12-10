@@ -20,6 +20,16 @@ static void userButtonClick(void *)
     inputBroker->queueInputEvent(&event);
 }
 
+// Hook for the position menu's "Compass Calibrate" entry (weak default in MenuHandler.cpp)
+bool variantCompassCalibration(bool reset)
+{
+    if (!qmc5883lHeading)
+        return false;
+    if (reset)
+        qmc5883lHeading->resetCalibration();
+    return true;
+}
+
 void lateInitVariant()
 {
     if (!analogJoystick)

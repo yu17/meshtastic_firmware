@@ -28,6 +28,12 @@
 #include <functional>
 #include <utility>
 
+// A variant with its own compass driver overrides this: true if it has a calibration, which is cleared on request
+__attribute__((weak)) bool variantCompassCalibration(bool reset)
+{
+    return false;
+}
+
 extern uint16_t TFT_MESH;
 
 namespace graphics
@@ -1262,6 +1268,9 @@ void menuHandler::positionBaseMenu()
                 magnetometerThread->calibrate(30);
             }
 #endif
+            if (variantCompassCalibration(true)) {
+                IF_SCREEN(screen->showSimpleBanner("Compass reset\nTurn a full circle", 3000));
+            }
             break;
         case PositionAction::GPSSmartPosition:
             menuQueue = GpsSmartPositionMenu;
@@ -1280,7 +1289,7 @@ void menuHandler::positionBaseMenu()
 
     BannerOverlayOptions bannerOptions;
 #if !MESHTASTIC_EXCLUDE_ACCELEROMETER
-    if (accelerometerThread) {
+    if (accelerometerThread || variantCompassCalibration(false)) {
         bannerOptions = createStaticBannerOptions("GPS Action", calibrateOptions, calibrateLabels, onSelection);
     } else {
         bannerOptions = createStaticBannerOptions("GPS Action", baseOptions, baseLabels, onSelection);
