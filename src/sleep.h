@@ -9,7 +9,8 @@ void doDeepSleep(uint32_t msecToWake, bool skipPreflight, bool skipSaveNodeDb), 
 #ifdef ARCH_ESP32
 #include "esp_sleep.h"
 #ifdef IDLE_SHUTDOWN
-uint32_t idleElapsedMs();
+uint32_t idleElapsedMs(), favouriteAgeMs();
+void favouriteHeard();
 extern bool idleShutdown; // the shutdown under way was started by the idle timer, not by the user
 #endif
 #ifdef EXT_PWR_WAKE_PIN

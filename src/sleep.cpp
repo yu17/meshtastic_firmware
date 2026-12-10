@@ -72,14 +72,31 @@ Observable<esp_sleep_wakeup_cause_t> notifyLightSleepEnd;
 RTC_DATA_ATTR int bootCount = 0;
 #ifdef IDLE_SHUTDOWN
 // Not initialised at boot, so the idle time counted so far survives a reset (not power loss)
-#define IDLE_SAVED_MAGIC 0x49444c45
-RTC_NOINIT_ATTR static uint32_t idleSavedMagic, idleSavedMs;
-static uint32_t idleCarryMs;
+#define IDLE_SAVED_MAGIC 0x49444c46
+RTC_NOINIT_ATTR static uint32_t idleSavedMagic, idleSavedMs, favouriteSavedMs;
+static uint32_t idleCarryMs, favouriteCarryMs = UINT32_MAX, timeLastFavourite;
 bool idleShutdown = false;
+
+void favouriteHeard()
+{
+    timeLastFavourite = millis();
+}
+
+// Time since a favourite node last transmitted to us, UINT32_MAX if none has; carried over a reset like the idle time
+uint32_t favouriteAgeMs()
+{
+    uint32_t now = millis();
+    if (timeLastFavourite)
+        favouriteSavedMs = now - timeLastFavourite;
+    else
+        favouriteSavedMs = favouriteCarryMs > UINT32_MAX - now ? UINT32_MAX : favouriteCarryMs + now;
+    return favouriteSavedMs;
+}
 
 // Time since the last activity; what was carried over a reset counts until the first activity after it
 uint32_t idleElapsedMs()
 {
+    favouriteAgeMs(); // keeps the saved favourite age current as well
     idleSavedMs = millis() - timeLastPowered + (timeLastPowered ? 0 : idleCarryMs);
     return idleSavedMs;
 }
@@ -197,6 +214,8 @@ void initDeepSleep()
                  rtc_get_reset_reason(0) != POWERON_RESET;
     idleCarryMs = carry ? idleSavedMs : 0;
     idleSavedMs = idleCarryMs;
+    favouriteCarryMs = carry ? favouriteSavedMs : UINT32_MAX;
+    favouriteSavedMs = favouriteCarryMs;
     idleSavedMagic = IDLE_SAVED_MAGIC;
 #endif
 

@@ -8,6 +8,7 @@
 #include "error.h"
 #include "main.h"
 #include "mesh-pb-constants.h"
+#include "sleep.h"
 #include <pb_decode.h>
 #include <pb_encode.h>
 
@@ -529,19 +530,19 @@ void RadioLibInterface::completeSending()
 }
 
 #ifdef IDLE_SHUTDOWN
-// A packet that is neither from one of our favourites nor transmitted to us by one: someone else is in range
-static bool heardStranger(const meshtastic_MeshPacket *p)
+// Whether the node that transmitted this packet to us, its sender or the last relay, is one of our favourites
+static bool sentByFavourite(const meshtastic_MeshPacket *p)
 {
-    if (nodeDB->isFavorite(p->from))
+    if (p->relay_node == NO_RELAY_NODE)
         return false;
-    if (p->relay_node != NO_RELAY_NODE && p->relay_node != nodeDB->getLastByteOfNodeNum(p->from)) {
-        for (size_t i = 0; i < nodeDB->getNumMeshNodes(); i++) {
-            const meshtastic_NodeInfoLite *n = nodeDB->getMeshNodeByIndex(i);
-            if (n->is_favorite && nodeDB->getLastByteOfNodeNum(n->num) == p->relay_node)
-                return false;
-        }
+    if (p->relay_node == nodeDB->getLastByteOfNodeNum(p->from))
+        return nodeDB->isFavorite(p->from);
+    for (size_t i = 0; i < nodeDB->getNumMeshNodes(); i++) {
+        const meshtastic_NodeInfoLite *n = nodeDB->getMeshNodeByIndex(i);
+        if (n->is_favorite && nodeDB->getLastByteOfNodeNum(n->num) == p->relay_node)
+            return true;
     }
-    return true;
+    return false;
 }
 #endif
 
@@ -631,7 +632,10 @@ void RadioLibInterface::handleReceiveInterrupt()
 
             printPacket("Lora RX", mp);
 #ifdef IDLE_SHUTDOWN
-            if (heardStranger(mp))
+            // Someone else in range is activity, unless a favourite is in range as well (parked at home)
+            if (sentByFavourite(mp))
+                favouriteHeard();
+            else if (!nodeDB->isFavorite(mp->from) && favouriteAgeMs() > IDLE_FAVOURITE_HOLD_SECS * 1000UL)
                 timeLastPowered = millis();
 #endif
 

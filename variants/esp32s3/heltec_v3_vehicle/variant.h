@@ -66,6 +66,8 @@
 // a button press, a client talking to us, or a packet that is neither from nor relayed by a favourite node.
 // The count carries on across a reset (the node sometimes restarts out of light sleep).
 #define IDLE_SHUTDOWN 1
+// Such a packet does not count while a favourite node transmitted to us within this time (it is in range: at home)
+#define IDLE_FAVOURITE_HOLD_SECS 3600
 
 // esp_light_sleep_start() guards itself with a 1 s RTC watchdog unless one is already running: run a longer one
 #define LIGHT_SLEEP_WDT_SECS 3
