@@ -87,6 +87,50 @@ uint32_t idleElapsedMs()
 #ifdef DEEP_SLEEP_RESUME_MV
 #include "power.h"
 RTC_DATA_ATTR static uint16_t lowBatteryWakes = 0; // timed wakes in a row that found the battery still low
+
+#ifdef SX126X_CS
+// One two-byte SX126x command, bit-banged (SPI mode 0): usable before the radio driver and the SPI bus exist
+static void sx126xCommandEarly(uint8_t opcode, uint8_t arg)
+{
+    digitalWrite(SX126X_CS, LOW); // also wakes the chip if it is asleep
+    for (int i = 0; i < 20 && digitalRead(SX126X_BUSY); i++)
+        delay(1);
+    uint16_t word = (opcode << 8) | arg;
+    for (int bit = 15; bit >= 0; bit--) {
+        digitalWrite(LORA_MOSI, (word >> bit) & 1);
+        delayMicroseconds(2);
+        digitalWrite(LORA_SCK, HIGH);
+        delayMicroseconds(2);
+        digitalWrite(LORA_SCK, LOW);
+    }
+    digitalWrite(SX126X_CS, HIGH);
+    delay(1);
+}
+
+// A restart leaves the radio and its amplifier as they were (a wake from deep sleep finds them asleep): shut them down
+static void radioSleepEarly()
+{
+    pinMode(SX126X_BUSY, INPUT);
+    digitalWrite(LORA_SCK, LOW);
+    pinMode(LORA_SCK, OUTPUT);
+    pinMode(LORA_MOSI, OUTPUT);
+    digitalWrite(SX126X_CS, HIGH);
+    pinMode(SX126X_CS, OUTPUT);
+    sx126xCommandEarly(0x80, 0x00); // SetStandby(RC): ends a receive or transmit
+    sx126xCommandEarly(0x84, 0x00); // SetSleep, cold start
+    gpio_hold_en((gpio_num_t)SX126X_CS);
+#ifdef LORA_KCT8103L_PA_CSD
+    digitalWrite(LORA_KCT8103L_PA_CSD, LOW);
+    pinMode(LORA_KCT8103L_PA_CSD, OUTPUT);
+    gpio_hold_en((gpio_num_t)LORA_KCT8103L_PA_CSD);
+#endif
+#ifdef LORA_PA_POWER
+    digitalWrite(LORA_PA_POWER, LOW);
+    pinMode(LORA_PA_POWER, OUTPUT);
+    gpio_hold_en((gpio_num_t)LORA_PA_POWER);
+#endif
+}
+#endif
 #endif
 
 #ifdef EXT_PWR_WAKE_PIN
@@ -195,7 +239,7 @@ void initDeepSleep()
 
 #ifdef DEEP_SLEEP_RESUME_MV
     // After a timed deep sleep or a brown-out, boot only once the battery has recovered; otherwise sleep again.
-    // This runs before any RTC pad hold is released, so the pins stay as the last deep sleep left them.
+    // This runs before any RTC pad hold is released, so after a timed wake the pins stay as that sleep left them.
     if (wakeCause == ESP_SLEEP_WAKEUP_TIMER || esp_reset_reason() == ESP_RST_BROWNOUT ||
         rtc_get_reset_reason(0) == RTCWDT_BROWN_OUT_RESET) {
         uint16_t batteryMv = readBatteryMvEarly();
@@ -205,6 +249,10 @@ void initDeepSleep()
                      lowBatteryWakes);
             if (console)
                 console->flush();
+#ifdef SX126X_CS
+            if (wakeCause != ESP_SLEEP_WAKEUP_TIMER)
+                radioSleepEarly();
+#endif
             cpuDeepSleep(portMAX_DELAY); // limited to DEEP_SLEEP_MAX_SECS there
         }
         LOG_INFO("Battery %u mV, booting after %u wakes with a low battery", batteryMv, lowBatteryWakes);
