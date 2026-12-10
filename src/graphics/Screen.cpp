@@ -824,7 +824,9 @@ void Screen::applyDim(bool dim)
     if (!useDisplay || dim == dimmed)
         return;
     dimmed = dim;
-    dispdev->setBrightness(dim ? SCREEN_DIM_BRIGHTNESS : brightness);
+    // The brightness menu changes uiconfig, not the copy this class took at boot
+    uint8_t normal = uiconfig.screen_brightness ? uiconfig.screen_brightness : brightness;
+    dispdev->setBrightness(dim ? SCREEN_DIM_BRIGHTNESS : normal);
 }
 
 void Screen::setDimmed()
